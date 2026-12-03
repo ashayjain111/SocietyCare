@@ -11,20 +11,23 @@ export default function MyRequests() {
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => { loadRequests(); }, [page, statusFilter]);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-  const loadRequests = async () => {
+  useEffect(() => {
+    let current = true;
     setLoading(true);
-    try {
-      const res = await serviceAPI.getMyRequests({ page, limit: 10, status: statusFilter || undefined });
-      setRequests(res.data.requests);
-      setTotal(res.data.total);
-    } catch (err) {
-      console.error('Failed to load requests');
-    } finally {
-      setLoading(false);
-    }
-  };
+    setError(false);
+    serviceAPI.getMyRequests({ page, limit: 10, status: statusFilter || undefined })
+      .then(({ data }) => {
+        if (!current) return;
+        setRequests(data.requests);
+        setTotal(data.total);
+      })
+      .catch(() => { if (current) setError(true); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [page, statusFilter, attempt]);
 
   const totalPages = Math.ceil(total / 10);
 
@@ -38,10 +41,10 @@ export default function MyRequests() {
       </div>
 
       {/* Filters */}
-      <div className="flex items-center space-x-3 mb-6">
+      <div className="flex flex-wrap items-center gap-2 mb-6">
         <FiFilter className="text-gray-400" />
         {['', 'pending', 'assigned', 'in_progress', 'completed', 'reopened'].map((s) => (
-          <button key={s} onClick={() => { setStatusFilter(s); setPage(1); }}
+          <button key={s} aria-pressed={statusFilter === s} onClick={() => { setStatusFilter(s); setPage(1); }}
             className={`px-3 py-1.5 text-sm rounded-lg transition ${statusFilter === s ? 'bg-primary-600 text-white' : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
             {s === '' ? 'All' : s.replace('_', ' ')}
           </button>
@@ -50,6 +53,11 @@ export default function MyRequests() {
 
       {loading ? (
         <div className="flex justify-center py-12"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary-600"></div></div>
+      ) : error ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-5" role="alert">
+          <p className="mb-3 text-sm text-red-800">We couldn’t load your service requests.</p>
+          <button className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-red-800 shadow-sm" onClick={() => setAttempt(value => value + 1)}>Try again</button>
+        </div>
       ) : requests.length === 0 ? (
         <div className="text-center py-12 bg-white rounded-xl border border-gray-200">
           <p className="text-gray-500">No requests found</p>
